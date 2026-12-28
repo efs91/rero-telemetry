@@ -5,6 +5,7 @@ services:
   suivi:
     build: .
     init: true
+    network_mode: bridge                          # le réseau que Docker a déjà : pas besoin d'en créer un autre
     environment:
       MOT_DE_PASSE: ${MOT_DE_PASSE:-}
     volumes:
