@@ -1,6 +1,6 @@
 """Ce que le serveur de jeu garde dans son dossier « data » : comptes, personnages, guildes, état du moment.
 Lecture seule. Les mots de passe, clés de connexion et codes des joueurs ne sortent jamais d'ici."""
-import json, os, threading
+import json, os, threading, time
 
 METIERS = {'marchand': 'Marchand', 'chasseur': 'Chasseur', 'voleur': 'Voleur'}
 
@@ -33,6 +33,11 @@ class Donnees:
         """Le dernier état écrit par le serveur (scripts/net/suivi.gd de Robot Combat), ou None."""
         with self._verrou:
             return self._lire(self._chemin('suivi', 'etat.json'), lambda d, _: d if isinstance(d, dict) else None)
+
+    def cadeaux(self):
+        """Les cadeaux connus du serveur, avec ce qui a été donné."""
+        with self._verrou:
+            return self._lire(self._chemin('suivi', 'cadeaux.json'), lambda d, _: [g for g in d if isinstance(g, dict)]) or []
 
     def probleme(self):
         """Une phrase si on ne peut pas lire les données, sinon ''."""
@@ -75,6 +80,17 @@ class Donnees:
                                                      compte=proprio[7:] if proprio.startswith('compte_') else '')
         return out
 
+    def fiche(self, monde, cid):
+        """Le fichier entier d'un personnage. monde et cid viennent de persos(), jamais de l'adresse demandée."""
+        for _ in range(5):     # le serveur l'efface un instant quand il l'enregistre
+            try:
+                with open(self._chemin('rpg', monde, 'persos', cid + '.json'), encoding='utf-8') as f:
+                    c = json.load(f)
+                return c if isinstance(c, dict) else {}
+            except (OSError, ValueError):
+                time.sleep(0.05)
+        return {}
+
     def _guildes(self, base):
         out = {}
         dossier = os.path.join(base, 'guildes')
@@ -114,5 +130,6 @@ def _perso(c, date):
     stats = c.get('stats') or {}
     return {'nom': str(c.get('nom', '')), 'niveau': int(c.get('niveau', 1)) + int(c.get('niveaux_plus', 0)),
             'or': int(c.get('or', 0)), 'metier': METIERS.get(str(c.get('metier', '')), ''),
+            'str': int(c.get('str') or 0), 'int': int(c.get('int') or 0),
             'monstres': int(stats.get('monstres', 0)), 'morts': int(stats.get('morts', 0)),
             'vu': int(date)}   # le serveur n'enregistre un personnage que quand on joue avec

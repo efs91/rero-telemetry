@@ -9,10 +9,29 @@ services:
     environment:
       MOT_DE_PASSE: ${MOT_DE_PASSE:-}
     volumes:
-      # le dossier « data » du serveur de jeu, en lecture seule : le site ne peut rien y changer
+      # le dossier « data » du serveur de jeu, en lecture seule
       - type: bind
         source: ${DONNEES:-../combat-robot/data}
         target: /donnees
+        read_only: true
+        bind:
+          create_host_path: false
+      # le seul endroit où le site écrit : les demandes de cadeaux, que le serveur du jeu vérifie et applique
+      - type: bind
+        source: ${DONNEES:-../combat-robot/data}/suivi/demandes
+        target: /demandes
+        bind:
+          create_host_path: true
+      # les règles et les images du jeu, pour montrer les objets : toujours celles de la version installée
+      - type: bind
+        source: ${JEU:-../combat-robot}/rpg
+        target: /jeu/rpg
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${JEU:-../combat-robot}/assets/rpg
+        target: /jeu/images
         read_only: true
         bind:
           create_host_path: false

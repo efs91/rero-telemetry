@@ -16,6 +16,7 @@
     <a href="#direct">En direct</a>
     <a href="#comptes">Comptes</a>
     <a href="#persos">Personnages</a>
+    <a href="#cadeaux">Cadeaux</a>
     <a href="#serveur">Serveur</a>
   </nav>
   <p class="signe" id="signe" role="status">…</p>
@@ -49,6 +50,14 @@
     <div class="bloc" id="t-persos"></div>
   </section>
 
+  <section id="p-fiche" hidden></section>
+
+  <section id="p-cadeaux" hidden>
+    <h1>Cadeaux</h1>
+    <p class="doux">Pour donner quelque chose, ouvre la fiche d’un personnage.</p>
+    <div class="bloc" id="t-cadeaux"></div>
+  </section>
+
   <section id="p-serveur" hidden>
     <div class="ligne-titre"><h1>Serveur du jeu</h1><div class="periodes"></div></div>
     <dl class="faits" id="faits-serveur"></dl>
@@ -60,5 +69,35 @@
     </div>
   </section>
 </main>
+<dialog id="donner" aria-labelledby="d-titre">
+  <form id="d-forme" novalidate>
+    <h2 id="d-titre"></h2>
+    <div id="d-choix">
+      <label>Un objet <input type="search" id="d-mot" placeholder="Chercher par son nom" autocomplete="off"></label>
+      <div class="trouves" id="d-trouves"></div>
+      <div class="pris" id="d-objet" hidden>
+        <div id="d-tuile"></div>
+        <label>Quantité <input id="d-q" inputmode="numeric" autocomplete="off"></label>
+        <label class="stuff">Amélioration <select id="d-plus"></select></label>
+        <label class="stuff">Seal of <select id="d-rar"></select></label>
+        <button class="discret" type="button" id="d-enlever">Changer d’objet</button>
+      </div>
+      <div class="montants">
+        <label>Or <input id="d-or" inputmode="numeric" autocomplete="off"></label>
+        <label>XP <input id="d-xp" inputmode="numeric" autocomplete="off"></label>
+        <label>SP <input id="d-sp" inputmode="numeric" autocomplete="off"></label>
+      </div>
+      <p class="doux" id="d-aide"></p>
+    </div>
+    <div id="d-accord" hidden>
+      <p class="phrase" id="d-phrase"></p>
+      <p class="doux">Une fois envoyé, un cadeau ne peut plus être repris.</p>
+      <label id="d-passe">Ton mot de passe <input type="password" id="d-mdp" autocomplete="current-password"></label>
+    </div>
+    <p class="faux" id="d-faux" role="alert"></p>
+    <div class="boutons"><button class="discret" type="button" id="d-retour"></button><button class="fort" type="submit" id="d-ok"></button></div>
+  </form>
+</dialog>
+<div class="infobulle" id="infobulle" role="tooltip" hidden></div>
 </body>
 </html>

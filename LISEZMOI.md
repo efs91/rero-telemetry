@@ -2,11 +2,15 @@
 
 Un petit site protégé par mot de passe : qui est en ligne et avec quel jeu (RERO, RERO 2D ou Robot Combat), tous les comptes, tous les personnages avec leur niveau et leur dernière partie, et ce que consomme le serveur du jeu.
 
-Il tourne sur le VPS, à côté du serveur. Il lit le dossier `data` du jeu sans pouvoir y écrire.
+Un clic sur un personnage ouvre sa fiche : points de STR et INT (Full STR, Full INT ou Mix), équipement, sac, familier, coffre, transport, compétences et quêtes. Les stats d'un objet s'affichent au survol.
+
+Le bouton « Donner » de la fiche envoie un objet, de l'or, de l'XP ou des SP au personnage. La page « Cadeaux » garde la liste de tout ce qui a été donné.
+
+Il tourne sur le VPS, à côté du serveur. Il lit le dossier `data` du jeu, ses règles et ses images. Il n'écrit qu'à un endroit, `data/suivi/demandes` : il y dépose les cadeaux, et c'est le serveur du jeu qui les vérifie et les donne.
 
 ## Mise en place sur le VPS
 
-1. **Mettre à jour le serveur du jeu.** C'est lui qui dit qui est en ligne et ce qu'il consomme.
+1. **Mettre à jour le serveur du jeu.** C'est lui qui dit qui est en ligne, ce qu'il consomme, et qui donne les cadeaux.
 
    ```text
    cd ~/combat-robot
@@ -28,7 +32,7 @@ Il tourne sur le VPS, à côté du serveur. Il lit le dossier `data` du jeu sans
    nano .env
    ```
 
-   10 caractères au minimum. Prends-en un long que tu n'utilises nulle part ailleurs : le site montre les e-mails des joueurs.
+   10 caractères au minimum. Prends-en un long que tu n'utilises nulle part ailleurs : le site montre les e-mails des joueurs et permet de donner des objets.
 
 4. **Lancer le site :**
 
@@ -54,9 +58,14 @@ Le fichier `.env` et l'historique restent en place.
 - **Après 5 mauvais mots de passe**, il faut attendre 5 minutes.
 - **Le jeu utilisé, le temps de jeu et les courbes** commencent le jour où le site est lancé. La dernière partie d'un personnage est connue même avant.
 - **« RERO (menu) »** : le joueur n'a pas encore choisi son personnage. On ne sait qu'une fois en jeu si c'est RERO ou RERO 2D.
+- **La fiche d'un personnage en ligne** a jusqu'à 20 secondes de retard : on voit sa dernière sauvegarde.
+- **Un cadeau** arrive en quelques secondes si le joueur est en jeu avec ce personnage, sinon à sa prochaine connexion. Si son sac est plein, le reste attend qu'il ait de la place. Une fois envoyé, il ne peut plus être repris.
+- **Pour donner**, il faut redire le mot de passe. C'est ensuite bon pour 12 heures sur cet appareil.
+- **Les objets de quête et les marchandises** ne peuvent pas être donnés : ils ne se rangent pas dans le sac comme les autres.
+- **Les noms, stats et images des objets** viennent du dossier `~/combat-robot` : ils suivent le jeu à chaque `git pull`.
 - **Le mode solo sans compte** reste sur l'appareil du joueur : il n'apparaît pas ici.
 - L'historique est gardé 6 mois, dans le volume Docker `rero-suivi_memoire`.
 
 ## Sur ton PC
 
-Le site marche aussi en local avec une copie du dossier `data` : mets son chemin dans `DONNEES`, lance l'étape 4 sans `sudo`, puis ouvre http://localhost:9087. Tu verras les comptes et les personnages, mais personne en ligne.
+Le site marche aussi en local avec une copie du dossier `data` : mets son chemin dans `DONNEES`, celui de Robot Combat dans `JEU`, lance l'étape 4 sans `sudo`, puis ouvre http://localhost:9087. Tu verras les comptes et les personnages, mais personne en ligne.

@@ -13,6 +13,7 @@ CREATE INDEX IF NOT EXISTS connexions_fin ON connexions(fin);
 CREATE TABLE IF NOT EXISTS jeux(compte TEXT, jeu TEXT, vu INTEGER, secondes REAL, PRIMARY KEY(compte, jeu));
 CREATE TABLE IF NOT EXISTS persos(monde TEXT, id TEXT, jeu TEXT, vu INTEGER, secondes REAL, PRIMARY KEY(monde, id, jeu));
 CREATE TABLE IF NOT EXISTS entrees(cle TEXT PRIMARY KEY, fin INTEGER);
+CREATE TABLE IF NOT EXISTS droits(cle TEXT PRIMARY KEY, fin INTEGER);
 """
 
 
@@ -44,7 +45,8 @@ class Historique:
                     self._menage = heure + 86400
                     for table, champ in (('mesures', 't'), ('connexions', 'fin')):
                         self._db.execute(f'DELETE FROM {table} WHERE {champ} < ?', (int(heure) - GARDER,))
-                    self._db.execute('DELETE FROM entrees WHERE fin < ?', (int(time.time()),))
+                    for table in ('entrees', 'droits'):
+                        self._db.execute(f'DELETE FROM {table} WHERE fin < ?', (int(time.time()),))
 
     def _noter_joueurs(self, joueurs, heure, duree):
         faits = set()
@@ -118,20 +120,22 @@ class Historique:
             return {l['compte']: l['fin'] for l in self._db.execute('SELECT compte, max(fin) AS fin FROM connexions GROUP BY compte')}
 
     # ------------------------------------------------------------ qui a le droit d'ouvrir le site
+    # « entrees » : voir le site ; « droits » : donner des cadeaux, après avoir redit le mot de passe.
     # On garde l'empreinte de la clé mêlée au mot de passe : changer le mot de passe ferme toutes les entrées.
 
-    def ouvrir(self, cle, mot_de_passe, duree):
+    def ouvrir(self, cle, mot_de_passe, duree, table='entrees'):
         with self._verrou, self._db:
-            self._db.execute('INSERT OR REPLACE INTO entrees VALUES(?,?)', (_empreinte(cle, mot_de_passe), int(time.time() + duree)))
+            self._db.execute(f'INSERT OR REPLACE INTO {table} VALUES(?,?)', (_empreinte(cle, mot_de_passe), int(time.time() + duree)))
 
-    def ouverte(self, cle, mot_de_passe):
+    def ouverte(self, cle, mot_de_passe, table='entrees'):
         with self._verrou:
-            l = self._db.execute('SELECT fin FROM entrees WHERE cle=?', (_empreinte(cle, mot_de_passe),)).fetchone()
+            l = self._db.execute(f'SELECT fin FROM {table} WHERE cle=?', (_empreinte(cle, mot_de_passe),)).fetchone()
         return bool(l) and l['fin'] > time.time()
 
     def fermer(self, cle, mot_de_passe):
         with self._verrou, self._db:
-            self._db.execute('DELETE FROM entrees WHERE cle=?', (_empreinte(cle, mot_de_passe),))
+            for table in ('entrees', 'droits'):
+                self._db.execute(f'DELETE FROM {table} WHERE cle=?', (_empreinte(cle, mot_de_passe),))
 
 
 def _empreinte(cle, mot_de_passe):
