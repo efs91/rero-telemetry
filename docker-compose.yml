@@ -1,0 +1,30 @@
+# Suivi des joueurs. Mise en place : LISEZMOI.md
+name: rero-suivi
+
+services:
+  suivi:
+    build: .
+    init: true
+    environment:
+      MOT_DE_PASSE: ${MOT_DE_PASSE:-}
+    volumes:
+      # le dossier « data » du serveur de jeu, en lecture seule : le site ne peut rien y changer
+      - type: bind
+        source: ${DONNEES:-../combat-robot/data}
+        target: /donnees
+        read_only: true
+        bind:
+          create_host_path: false
+      - memoire:/memoire                          # l'historique du site
+    ports:
+      - "127.0.0.1:${PORT:-9087}:8080"            # en local seulement : c'est Apache qui le montre sur Internet
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
+    restart: unless-stopped
+
+volumes:
+  memoire:

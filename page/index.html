@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Suivi des joueurs</title>
+<link rel="icon" href="icone.svg">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="haut">
+  <div class="titre"><img src="icone.svg" alt="" width="30" height="30"><strong>Suivi des joueurs</strong></div>
+  <nav aria-label="Pages">
+    <a href="#direct">En direct</a>
+    <a href="#comptes">Comptes</a>
+    <a href="#persos">Personnages</a>
+    <a href="#serveur">Serveur</a>
+  </nav>
+  <p class="signe" id="signe" role="status">…</p>
+  <form method="post" action="deconnexion"><button class="discret" type="submit">Déconnexion</button></form>
+</header>
+<main>
+  <p class="avis" id="avis" role="alert" hidden></p>
+
+  <section id="p-direct" hidden>
+    <div class="accroche">
+      <h1 id="combien">…</h1>
+      <ul class="jeux" id="par-jeu"></ul>
+    </div>
+    <div class="bloc" id="t-ligne"></div>
+    <dl class="faits" id="faits"></dl>
+    <div class="ligne-titre"><h2>Joueurs en ligne</h2><div class="periodes"></div></div>
+    <figure class="courbe" id="g-joueurs"></figure>
+    <h2>Dernières connexions</h2>
+    <div class="bloc" id="t-connexions"></div>
+  </section>
+
+  <section id="p-comptes" hidden>
+    <div class="ligne-titre"><h1>Comptes</h1><button class="discret" id="emails" type="button" aria-pressed="false">Voir les e-mails</button></div>
+    <div class="filtres"><input type="search" id="q-comptes" placeholder="Chercher un joueur" aria-label="Chercher un joueur"><select id="j-comptes" aria-label="Jeu"></select></div>
+    <div class="bloc" id="t-comptes"></div>
+  </section>
+
+  <section id="p-persos" hidden>
+    <h1>Personnages</h1>
+    <div class="filtres"><input type="search" id="q-persos" placeholder="Chercher un personnage, un compte, une guilde" aria-label="Chercher un personnage"><select id="j-persos" aria-label="Jeu"></select></div>
+    <div class="bloc" id="t-persos"></div>
+  </section>
+
+  <section id="p-serveur" hidden>
+    <div class="ligne-titre"><h1>Serveur du jeu</h1><div class="periodes"></div></div>
+    <dl class="faits" id="faits-serveur"></dl>
+    <div class="grille">
+      <figure class="courbe" id="g-cpu"></figure>
+      <figure class="courbe" id="g-memoire"></figure>
+      <figure class="courbe" id="g-reseau"></figure>
+      <figure class="courbe" id="g-tour"></figure>
+    </div>
+  </section>
+</main>
+</body>
+</html>
