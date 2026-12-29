@@ -1,4 +1,4 @@
-"""Ce que le serveur de jeu garde dans son dossier « data » : comptes, personnages, guildes, état du moment.
+"""Ce que l'ancien serveur de jeu garde dans son dossier « data » : comptes, personnages, guildes, état du moment.
 Lecture seule. Les mots de passe, clés de connexion et codes des joueurs ne sortent jamais d'ici."""
 import json, os, threading, time
 
@@ -74,7 +74,7 @@ class Donnees:
                         cid = str(cid)
                         if os.path.basename(cid) != cid:
                             continue
-                        c = self._lire(os.path.join(base, 'persos', cid + '.json'), _perso)
+                        c = self._lire(os.path.join(base, 'persos', cid + '.json'), resume)
                         if c:
                             out[(monde, cid)] = dict(c, id=cid, monde=monde, guilde=guildes.get(cid, ''),
                                                      compte=proprio[7:] if proprio.startswith('compte_') else '')
@@ -126,7 +126,8 @@ def _comptes(d, _):
     return out
 
 
-def _perso(c, date):
+def resume(c, date):
+    """Ce que les listes montrent d'un personnage, à partir de son fichier (ou de ce qu'en dit un nouveau serveur)."""
     stats = c.get('stats') or {}
     return {'nom': str(c.get('nom', '')), 'niveau': int(c.get('niveau', 1)) + int(c.get('niveaux_plus', 0)),
             'or': int(c.get('or', 0)), 'metier': METIERS.get(str(c.get('metier', '')), ''),

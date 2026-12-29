@@ -5,18 +5,21 @@ services:
   suivi:
     build: .
     init: true
-    network_mode: bridge                          # le réseau que Docker a déjà : pas besoin d'en créer un autre
+    # le réseau que Docker a déjà : pas besoin d'en créer un autre. Avec les nouveaux serveurs : le leur (LISEZMOI.md)
+    network_mode: ${RESEAU:-bridge}
     environment:
       MOT_DE_PASSE: ${MOT_DE_PASSE:-}
+      GENERAL: ${GENERAL:-}                       # vide : seulement le serveur actuel
+      CLE_SUIVI: ${CLE_SUIVI:-}
     volumes:
-      # le dossier « data » du serveur de jeu, en lecture seule
+      # le dossier « data » du serveur actuel, en lecture seule
       - type: bind
         source: ${DONNEES:-../combat-robot/data}
         target: /donnees
         read_only: true
         bind:
           create_host_path: false
-      # le seul endroit où le site écrit : les demandes de cadeaux, que le serveur du jeu vérifie et applique
+      # le seul endroit où le site écrit : les demandes de cadeaux pour le serveur actuel, qui les vérifie et les applique
       - type: bind
         source: ${DONNEES:-../combat-robot/data}/suivi/demandes
         target: /demandes

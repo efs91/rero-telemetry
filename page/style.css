@@ -24,6 +24,15 @@ nav a[aria-current] { color: var(--texte); background: var(--bloc2); }
 .signe::before, .ici::before { content: ""; display: inline-block; width: .55em; height: .55em; border-radius: 50%; margin-right: .5em; background: var(--doux); }
 .signe.oui::before, .ici::before { background: var(--vert); }
 .signe.non::before { background: var(--rouge); }
+.serveurs { display: flex; flex-wrap: wrap; gap: .5rem; padding: .8rem 1.6rem 0; max-width: 1240px; margin: 0 auto; }
+.serveurs:empty { display: none; }
+.serveurs button { background: var(--bloc); border: 1px solid var(--trait); border-radius: 10px; padding: .5rem .95rem; cursor: pointer; }
+.serveurs button:hover { border-color: var(--doux); }
+.serveurs button[aria-pressed="true"] { background: var(--bloc2); border-color: var(--or); }
+.serveurs strong { color: var(--texte); font-weight: 600; margin-right: .35em; }
+h1 .ou { color: var(--or); font-weight: 500; font-size: 1.1rem; margin-left: .5rem; }
+.sur { margin: -.4rem 0 1rem; color: var(--doux); }
+.sur strong { color: var(--or); }
 main { max-width: 1240px; margin: 0 auto; padding: 1.8rem 1.6rem 4rem; }
 .avis { margin: 0 0 1.6rem; padding: .8rem 1rem; border: 1px solid var(--rouge); border-radius: 10px; }
 
@@ -104,6 +113,7 @@ tr.detail li { padding: .15rem 0; }
   .haut { padding: .7rem 1rem; }
   nav { order: 5; flex-basis: 100%; overflow-x: auto; }
   nav a { padding: .5rem .7rem; white-space: nowrap; }
+  .serveurs { padding: .7rem 1rem 0; }
   main { padding: 1.2rem 1rem 3rem; }
   .accroche h1 { font-size: 1.8rem; }
 }

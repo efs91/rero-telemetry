@@ -19,9 +19,10 @@
     <a href="#cadeaux">Cadeaux</a>
     <a href="#serveur">Serveur</a>
   </nav>
-  <p class="signe" id="signe" role="status">…</p>
+  <p class="signe" id="signe" role="status" hidden></p>
   <form method="post" action="deconnexion"><button class="discret" type="submit">Déconnexion</button></form>
 </header>
+<div class="serveurs" id="serveurs" role="group" aria-label="Serveur de jeu"></div>
 <main>
   <p class="avis" id="avis" role="alert" hidden></p>
 
@@ -40,12 +41,13 @@
 
   <section id="p-comptes" hidden>
     <div class="ligne-titre"><h1>Comptes</h1><button class="discret" id="emails" type="button" aria-pressed="false">Voir les e-mails</button></div>
+    <p class="doux" id="communs" hidden>Un compte sert sur tous les serveurs. Ouvre une ligne pour voir ses personnages, serveur par serveur.</p>
     <div class="filtres"><input type="search" id="q-comptes" placeholder="Chercher un joueur" aria-label="Chercher un joueur"><select id="j-comptes" aria-label="Jeu"></select></div>
     <div class="bloc" id="t-comptes"></div>
   </section>
 
   <section id="p-persos" hidden>
-    <h1>Personnages</h1>
+    <h1>Personnages <small class="ou"></small></h1>
     <div class="filtres"><input type="search" id="q-persos" placeholder="Chercher un personnage, un compte, une guilde" aria-label="Chercher un personnage"><select id="j-persos" aria-label="Jeu"></select></div>
     <div class="bloc" id="t-persos"></div>
   </section>
@@ -53,13 +55,13 @@
   <section id="p-fiche" hidden></section>
 
   <section id="p-cadeaux" hidden>
-    <h1>Cadeaux</h1>
-    <p class="doux">Pour donner quelque chose, ouvre la fiche d’un personnage.</p>
+    <h1>Cadeaux <small class="ou"></small></h1>
+    <p class="doux">Pour donner quelque chose, ouvre la fiche d’un personnage. Un cadeau ne part que sur le serveur de ce personnage.</p>
     <div class="bloc" id="t-cadeaux"></div>
   </section>
 
   <section id="p-serveur" hidden>
-    <div class="ligne-titre"><h1>Serveur du jeu</h1><div class="periodes"></div></div>
+    <div class="ligne-titre"><h1>Serveur <small class="ou"></small></h1><div class="periodes"></div></div>
     <dl class="faits" id="faits-serveur"></dl>
     <div class="grille">
       <figure class="courbe" id="g-cpu"></figure>
@@ -72,6 +74,7 @@
 <dialog id="donner" aria-labelledby="d-titre">
   <form id="d-forme" novalidate>
     <h2 id="d-titre"></h2>
+    <p class="sur">Sur <strong id="d-serveur"></strong></p>
     <div id="d-choix">
       <label>Un objet <input type="search" id="d-mot" placeholder="Chercher par son nom" autocomplete="off"></label>
       <div class="trouves" id="d-trouves"></div>

@@ -8,9 +8,25 @@ const $ = (id) => document.getElementById(id);
 
 let etat = null, base = { comptes: [], persos: [] }, connexions = [], mesures = null;
 let page = 'direct', periode = '24h', emails = false;
+let choix = garde('serveur');   // le serveur de jeu qu'on regarde
 let choisi = null, fiche = null;   // le personnage dont on regarde le détail
 let cadeaux = [], droit = false, catalogue = null, don = null;   // droit : le mot de passe a été redit ; don : le cadeau en préparation
 const ouverts = new Set();
+
+// Le navigateur peut refuser de retenir : on s'en passe.
+function garde(cle, valeur) {
+  try {
+    if (valeur == null) return localStorage.getItem(cle) || '';
+    localStorage.setItem(cle, valeur);
+  } catch { /* tant pis */ }
+  return '';
+}
+
+// Le serveur choisi ; le premier de la liste si ce choix n'existe plus. RIEN : pas encore de réponse du site.
+const RIEN = { id: '', nom: '…', joueurs: [], mesures: {}, niveau_max: 100 };
+const serveur = () => etat && (etat.serveurs.find((x) => x.id === choix) || etat.serveurs[0]) || RIEN;
+const nomServeur = (id) => (etat && etat.serveurs.find((x) => x.id === id) || { nom: id }).nom;
+const duServeur = (liste) => liste.filter((x) => x.serveur === serveur().id);
 
 function h(genre, attributs, ...enfants) {
   const e = document.createElement(genre);
@@ -62,11 +78,11 @@ function ilya(t) {
 }
 
 const date = (t, ecrire = ilya) => t ? h('time', { title: dateLongue(t) }, ecrire(t)) : h('span', { class: 'doux', title: 'Pas encore vu depuis que ce site existe' }, '—');
-const niveau = (n) => { const max = etat ? etat.niveau_max : 100; return !n ? '—' : n > max ? max + ' (' + n + ')' : String(n); };
+const niveau = (n) => { const max = serveur().niveau_max; return !n ? '—' : n > max ? max + ' (' + n + ')' : String(n); };
 const jeu = (j) => h('span', { class: 'jeu ' + j }, JEUX[j] || j);
 const jeuDe = (x) => x.jeux.length ? jeu(x.jeux[0].jeu) : h('span', { class: 'doux', title: 'Pas encore vu depuis que ce site existe' }, '—');
 const vu = (x) => x.en_ligne ? h('span', { class: 'ici' }, 'En ligne') : date(x.vu);
-const versFiche = (monde, id, nom) => h('a', { class: 'perso', href: '#fiche/' + encodeURIComponent(monde) + '/' + encodeURIComponent(id) }, nom || '?');
+const versFiche = (serveur, monde, id, nom) => h('a', { class: 'perso', href: '#fiche/' + [serveur, monde, id].map(encodeURIComponent).join('/') }, nom || '?');
 const email = (e) => !e ? '—' : emails ? e : e.replace(/^(.).*@/, '$1•••@');
 
 // ------------------------------------------------------------ tableaux
@@ -103,11 +119,11 @@ function tableau(cadre, colonnes, tri, vide, detail) {
 const tLigne = tableau($('t-ligne'), [
   { titre: 'Joueur', valeur: (l) => l.nom, cellule: (l) => h('strong', {}, l.nom) },
   { titre: 'Jeu', valeur: (l) => JEUX[l.jeu] || l.jeu, cellule: (l) => jeu(l.jeu) },
-  { titre: 'Personnage', valeur: (l) => l.perso ? l.perso.nom : '', cellule: (l) => l.perso ? versFiche(l.perso.monde, l.perso.id, l.perso.nom) : h('span', { class: 'doux' }, l.classe ? 'Dans une classe' : 'Au menu') },
+  { titre: 'Personnage', valeur: (l) => l.perso ? l.perso.nom : '', cellule: (l) => l.perso ? versFiche(serveur().id, l.perso.monde, l.perso.id, l.perso.nom) : h('span', { class: 'doux' }, l.classe ? 'Dans une classe' : 'Au menu') },
   { titre: 'Niveau', nb: true, valeur: (l) => l.perso ? l.perso.niveau : 0, cellule: (l) => niveau(l.perso && l.perso.niveau) },
   { titre: 'Où', valeur: (l) => l.perso ? l.perso.lieu : '', cellule: (l) => (l.perso && l.perso.lieu) || '—' },
   { titre: 'Connecté depuis', nb: true, valeur: (l) => -l.depuis, cellule: (l) => h('time', { title: dateLongue(l.depuis) }, duree(Date.now() / 1000 - l.depuis)) },
-], [5, -1], 'Personne en ligne pour le moment.');
+], [5, -1], 'Personne en ligne sur ce serveur pour le moment.');
 
 const tConnexions = tableau($('t-connexions'), [
   { titre: 'Joueur', valeur: (l) => l.nom, cellule: (l) => l.nom },
@@ -115,7 +131,7 @@ const tConnexions = tableau($('t-connexions'), [
   { titre: 'Personnage', valeur: (l) => l.perso, cellule: (l) => l.perso || '—' },
   { titre: 'Arrivée', valeur: (l) => l.debut, cellule: (l) => date(l.debut, (t) => quand(t, { dateStyle: 'medium', timeStyle: 'short' })) },
   { titre: 'Durée', nb: true, valeur: (l) => l.fin - l.debut, cellule: (l) => duree(l.fin - l.debut) },
-], [3, -1], 'Aucune connexion vue depuis que ce site existe.');
+], [3, -1], 'Aucune connexion vue sur ce serveur depuis que ce site existe.');
 
 const tComptes = tableau($('t-comptes'), [
   { titre: 'Joueur', valeur: (l) => l.nom, cellule: (l, dessiner) => h('button', { class: 'plier', type: 'button', 'aria-expanded': String(ouverts.has(l.id)), onclick: () => {
@@ -137,13 +153,13 @@ const tComptes = tableau($('t-comptes'), [
   if (l.langue) notes.push('langue : ' + (l.langue === 'en' ? 'anglais' : 'français'));
   return [
     h('span', { class: 'doux' }, notes.join(', ')),
-    h('ul', {}, siens.map((p) => h('li', {}, versFiche(p.monde, p.id, p.nom), ' niveau ' + niveau(p.niveau) + ', ', vu(p)))),
+    h('ul', {}, siens.map((p) => h('li', {}, versFiche(p.serveur, p.monde, p.id, p.nom), ' sur ' + nomServeur(p.serveur) + ', niveau ' + niveau(p.niveau) + ', ', vu(p)))),
     l.jeux.length > 0 && h('ul', {}, l.jeux.map((j) => h('li', {}, jeu(j.jeu), ' ' + duree(j.secondes) + ', ', date(j.vu)))),
   ];
 });
 
 const tPersos = tableau($('t-persos'), [
-  { titre: 'Personnage', valeur: (l) => l.nom, cellule: (l) => versFiche(l.monde, l.id, l.nom) },
+  { titre: 'Personnage', valeur: (l) => l.nom, cellule: (l) => versFiche(l.serveur, l.monde, l.id, l.nom) },
   { titre: 'Niveau', nb: true, valeur: (l) => l.niveau, cellule: (l) => niveau(l.niveau) },
   { titre: 'Type', valeur: (l) => l.type, cellule: (l) => l.type || '—' },
   { titre: 'Compte', valeur: (l) => l.compte_nom, cellule: (l) => l.compte_nom || h('span', { class: 'doux' }, 'Sans compte') },
@@ -154,7 +170,7 @@ const tPersos = tableau($('t-persos'), [
   { titre: 'Métier', valeur: (l) => l.metier, cellule: (l) => l.metier || '—' },
   { titre: 'Monstres battus', nb: true, valeur: (l) => l.monstres, cellule: (l) => nb(l.monstres) },
   { titre: 'Or', nb: true, valeur: (l) => l.or, cellule: (l) => nb(l.or) },
-], [4, -1], 'Aucun personnage trouvé.');
+], [4, -1], 'Aucun personnage trouvé sur ce serveur.');
 
 // ------------------------------------------------------------ la fiche d'un personnage
 
@@ -220,11 +236,11 @@ function dessinerFiche() {
   if (f.erreur) return cadre.replaceChildren(h('p', {}, h('a', { href: '#persos' }, '← Personnages')), h('p', {}, f.erreur));
   cacher();
   const compte = f.compte_nom || 'Sans compte', coffre = f.coffre.flat(), sac = f.sac.filter(Boolean);
-  const recus = cadeaux.filter((g) => g.monde === f.monde && g.perso === f.id);
+  const recus = cadeaux.filter((g) => memePerso(g, f));
   const parArbre = Map.groupBy ? [...Map.groupBy(f.competences, (c) => c.arbre)] : Object.entries(f.competences.reduce((a, c) => ((a[c.arbre] ||= []).push(c), a), {}));
-  cadre.replaceChildren(
+  cadre.replaceChildren(...[
     h('p', {}, h('a', { href: '#persos' }, '← Personnages')),
-    h('div', { class: 'accroche' }, h('h1', {}, f.nom), h('p', { class: 'doux' }, 'niveau ' + niveau(f.niveau) + ', compte de ' + compte + ', ', vu(f)),
+    h('div', { class: 'accroche' }, h('h1', {}, f.nom), h('p', { class: 'doux' }, 'niveau ' + niveau(f.niveau) + ', compte de ' + compte + ', sur ', h('strong', {}, nomServeur(f.serveur)), ', ', vu(f)),
       h('button', { class: 'fort', type: 'button', onclick: () => ouvrirDon(f) }, 'Donner')),
     force(f),
     h('dl', { class: 'faits' },
@@ -247,7 +263,7 @@ function dessinerFiche() {
       parArbre.map(([arbre, liste]) => [h('h3', {}, arbre), h('div', { class: 'cases' }, liste.map((c) => survol(
         h('button', { type: 'button', class: 'case', 'aria-label': c.nom + ', rang ' + c.rang }, image('competences', c.fichier), h('span', { class: 'combien' }, String(c.rang))), c)))])),
     partie('Quêtes', pl(f.quetes_finies, 'finie', 'finies'), f.quetes.length ? h('ul', { class: 'liste' }, f.quetes.map((q) => h('li', {}, q))) : h('p', { class: 'doux' }, 'Aucune quête en cours.')),
-    f.programmes.length > 0 && partie('Programmes', null, h('p', {}, f.programmes.join(', '))));
+    f.programmes.length > 0 && partie('Programmes', null, h('p', {}, f.programmes.join(', ')))].filter(Boolean));   // sans ce filtre, une partie absente s'écrirait « false »
 }
 
 async function chercherFiche() {
@@ -255,10 +271,10 @@ async function chercherFiche() {
   if (page !== 'fiche' || !voulu) return;
   let f;
   try {
-    f = await lire('perso?monde=' + encodeURIComponent(voulu[0]) + '&id=' + encodeURIComponent(voulu[1]));
+    f = await lire('perso?' + new URLSearchParams({ serveur: voulu[0], monde: voulu[1], id: voulu[2] }));
   } catch (err) {
     console.error(err);
-    f = { erreur: 'Je n’arrive pas à lire ce personnage. Il a peut-être été supprimé.' };
+    f = { erreur: 'Je n’arrive pas à lire ce personnage. Il a peut-être été supprimé, ou son serveur est arrêté.' };
   }
   if (voulu !== choisi || (f.erreur && fiche && !fiche.erreur)) return;   // on a changé de page, ou on garde ce qu'on montrait
   const change = JSON.stringify(f) !== JSON.stringify(fiche);
@@ -272,20 +288,22 @@ const quoi = (g) => [
   g.objet && nb(g.q) + ' × ' + g.objet + (g.plus ? ' +' + g.plus : '') + (g.sceau ? ' ' + g.sceau : ''),
   g.or > 0 && nb(g.or) + ' or', g.xp > 0 && nb(g.xp) + ' XP', g.sp > 0 && nb(g.sp) + ' SP'].filter(Boolean).join(', ') || '—';
 
+const memePerso = (g, p) => g.serveur === p.serveur && g.monde === p.monde && g.perso === p.id;
+
 function etatCadeau(g) {
   if (g.etat === 'donne') return h('span', { class: 'ici' }, 'donné');
   if (g.etat === 'refuse') return h('span', { class: 'non' }, 'refusé, le personnage ou l’objet n’existe plus');
   if (g.etat === 'partiel') return 'sac plein, ' + nb(g.donne) + ' sur ' + nb(g.q) + ' donnés, le reste attend';
-  const p = base.persos.find((x) => x.monde === g.monde && x.id === g.perso);
+  const p = base.persos.find((x) => memePerso(g, x));
   return p && p.en_ligne ? 'arrive dans quelques secondes' : 'attend sa prochaine connexion';
 }
 
 const tCadeaux = tableau($('t-cadeaux'), [
   { titre: 'Quand', valeur: (g) => g.quand, cellule: (g) => date(g.quand, (t) => quand(t, { dateStyle: 'medium', timeStyle: 'short' })) },
-  { titre: 'Personnage', valeur: (g) => g.nom, cellule: (g) => versFiche(g.monde, g.perso, g.nom) },
+  { titre: 'Personnage', valeur: (g) => g.nom, cellule: (g) => versFiche(g.serveur, g.monde, g.perso, g.nom) },
   { titre: 'Cadeau', valeur: quoi, cellule: quoi },
   { titre: 'État', valeur: (g) => g.etat, cellule: etatCadeau },
-], [0, -1], 'Aucun cadeau pour le moment.');
+], [0, -1], 'Aucun cadeau sur ce serveur pour le moment.');
 
 const simple = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').toLowerCase();
 const faux = (texte) => { $('d-faux').textContent = texte; };
@@ -300,8 +318,9 @@ function entier(id, nom, maxi) {
 }
 
 async function ouvrirDon(f) {
-  const ici = don = { monde: f.monde, perso: f.id, nom: f.nom, objet: null, demande: null };
+  const ici = don = { serveur: f.serveur, monde: f.monde, perso: f.id, nom: f.nom, objet: null, demande: null };
   $('d-titre').textContent = 'Donner à ' + f.nom;
+  $('d-serveur').textContent = nomServeur(f.serveur);
   $('d-aide').textContent = 'Il lui manque ' + nb(f.xp_manque) + ' XP pour le niveau suivant.';
   for (const id of ['d-mot', 'd-or', 'd-xp', 'd-sp', 'd-mdp']) $(id).value = '';
   faux('');
@@ -320,7 +339,8 @@ async function ouvrirDon(f) {
   if (don !== ici) return;
   $('d-plus').replaceChildren(...Array.from({ length: catalogue.plus_max + 1 }, (_, i) => h('option', { value: i }, i ? '+' + i : 'Aucune')));
   $('d-rar').replaceChildren(...catalogue.sceaux.map((x, i) => h('option', { value: i }, i ? x.nom.replace(/^Seal of /, '') : 'Aucun')));
-  if (etat && !etat.cadeaux) return faux('Le serveur du jeu doit être mis à jour avant de pouvoir donner.');
+  const s = etat && etat.serveurs.find((x) => x.id === f.serveur);
+  if (s && !s.cadeaux) return faux(s.connu ? 'Ce serveur doit être mis à jour avant de pouvoir donner.' : 'Ce serveur ne répond pas pour le moment.');
   $('d-ok').disabled = false;
   trouver();
 }
@@ -362,13 +382,13 @@ function etape(demande) {
 
 function preparer() {
   const o = don.objet, m = catalogue.montants;
-  const d = { monde: don.monde, perso: don.perso, or: entier('d-or', 'Or', m.or), xp: entier('d-xp', 'XP', m.xp), sp: entier('d-sp', 'SP', m.sp) };
+  const d = { serveur: don.serveur, monde: don.monde, perso: don.perso, or: entier('d-or', 'Or', m.or), xp: entier('d-xp', 'XP', m.xp), sp: entier('d-sp', 'SP', m.sp) };
   if (o) {
     Object.assign(d, { objet: o.id, q: entier('d-q', 'Quantité', o.maxi), plus: o.equipement ? Number($('d-plus').value) : 0, rar: o.equipement ? Number($('d-rar').value) : 0 });
     if (!d.q) throw new Error('Quantité : écris au moins 1.');
   }
   if (!o && !d.or && !d.xp && !d.sp) throw new Error('Choisis au moins une chose à donner.');
-  $('d-phrase').textContent = 'Donner ' + quoi({ ...d, objet: o && o.nom, sceau: d.rar ? catalogue.sceaux[d.rar].nom : '' }) + ' à ' + don.nom + ' ?';
+  $('d-phrase').textContent = 'Donner ' + quoi({ ...d, objet: o && o.nom, sceau: d.rar ? catalogue.sceaux[d.rar].nom : '' }) + ' à ' + don.nom + ', sur ' + nomServeur(don.serveur) + ' ?';
   etape(d);
   if (!droit) $('d-mdp').focus();
 }
@@ -503,30 +523,57 @@ function courbes() {
 
 const fait = (titre, valeur, note) => h('div', {}, h('dt', {}, titre), h('dd', {}, valeur, note && h('small', {}, note)));
 
+const personnes = (e) => new Set(e.joueurs.map((x, i) => x.compte || 'sans' + i)).size;
+
+function choisir(id, rester) {
+  if (id === serveur().id) return;
+  garde('serveur', choix = id);
+  mesures = null;
+  connexions = [];
+  if (page === 'fiche' && !rester) location.hash = 'persos';   // cette fiche est celle d'un autre serveur
+  tConnexions(connexions);
+  dessinerEtat();
+  dessinerListes();
+  tCadeaux(duServeur(cadeaux));
+  chercher('connexions');
+  chercher('mesures');
+}
+
+// Un bouton par serveur : son nom, s'il marche, et combien de joueurs y sont.
+function dessinerServeurs() {
+  const e = serveur(), cadre = $('serveurs'), rang = [...cadre.children].indexOf(document.activeElement);
+  const voulu = etat.serveurs.map((x) => [x.id, x.nom, x.marche, x.marche ? nb(personnes(x)) + ' en ligne' : x.connu ? 'arrêté' : 'pas encore vu', x.id === e.id]);
+  if (cadre.dataset.montre === JSON.stringify(voulu)) return;   // rien de neuf : ne pas refaire un bouton sous la souris
+  cadre.dataset.montre = JSON.stringify(voulu);
+  cadre.replaceChildren(...voulu.map(([id, nom, marche, texte, ici]) => h('button', { type: 'button', class: 'signe ' + (marche ? 'oui' : 'non'), 'aria-pressed': String(ici), onclick: () => choisir(id) }, h('strong', {}, nom), ' ' + texte)));
+  if (rang >= 0 && cadre.children[rang]) cadre.children[rang].focus();
+  for (const ou of document.querySelectorAll('.ou')) ou.textContent = e.nom;
+  $('communs').hidden = etat.serveurs.length < 2;
+}
+
 function dessinerEtat() {
-  const e = etat, m = e.mesures, j = e.joueurs;
-  const signe = $('signe');
-  signe.className = 'signe ' + (e.marche ? 'oui' : 'non');
-  signe.textContent = e.marche ? 'Serveur en marche' : e.connu ? 'Serveur arrêté' : 'Serveur pas encore vu';
-  const avis = e.probleme || (e.marche ? '' : e.connu
-    ? 'Le serveur n’a plus donné de nouvelles depuis le ' + quand(e.vu, { dateStyle: 'long', timeStyle: 'short' }) + '.'
-    : 'Le serveur ne donne pas encore son état : il faut le mettre à jour. Les comptes et les personnages s’affichent déjà.');
+  const e = { ...serveur(), maintenant: etat.maintenant }, m = e.mesures, j = e.joueurs;
+  dessinerServeurs();
+  $('signe').hidden = true;
+  const avis = [etat.probleme, e.probleme || (e.marche ? '' : e.connu
+    ? e.nom + ' : plus de nouvelles depuis le ' + quand(e.vu, { dateStyle: 'long', timeStyle: 'short' }) + '.'
+    : e.nom + ' : pas encore de nouvelles. S’il est en marche, il faut le mettre à jour.')].filter(Boolean).join(' ');
   $('avis').textContent = avis;
   $('avis').hidden = !avis;
 
-  const gens = new Set(j.map((x, i) => x.compte || 'sans' + i)).size;
+  const gens = personnes(e);
   $('combien').textContent = gens ? pl(gens, 'joueur en ligne', 'joueurs en ligne') : 'Personne en ligne';
   $('par-jeu').replaceChildren(...Object.keys(JEUX).map((k) => [k, j.filter((x) => x.jeu === k).length]).filter(([k, n]) => n || k !== 'rero_inconnu')
     .map(([k, n]) => h('li', {}, jeu(k), ' ' + n)));
   tLigne(j);
 
-  const cpu = fait('Processeur', m.cpu == null ? '—' : nb(m.cpu, 1) + ' %', m.coeurs && 'd’un cœur, le VPS en a ' + m.coeurs);
+  const cpu = fait('Processeur', m.cpu == null ? '—' : nb(m.cpu, 1) + ' %', m.coeurs && 'd’un cœur, sur ' + pl(m.coeurs, 'cœur', 'cœurs'));
   const memoire = fait('Mémoire', octets(m.memoire));
   const allume = fait('Allumé depuis', e.marche ? duree(e.maintenant - e.debut) : '—');
   const semaine = base.comptes.filter((c) => c.cree > e.maintenant - 7 * 86400).length;
   $('faits').replaceChildren(
     fait('Comptes', nb(base.comptes.length), semaine ? pl(semaine, 'nouveau', 'nouveaux') + ' en 7 jours' : 'aucun nouveau en 7 jours'),
-    fait('Personnages', nb(base.persos.length)), cpu.cloneNode(true), memoire.cloneNode(true), allume.cloneNode(true));
+    fait('Personnages', nb(duServeur(base.persos).length), 'sur ce serveur'), cpu.cloneNode(true), memoire.cloneNode(true), allume.cloneNode(true));
   $('faits-serveur').replaceChildren(cpu, memoire,
     fait('Réseau', m.envoye == null ? '—' : octets(m.envoye) + '/s', m.recu == null ? null : 'envoyé, ' + octets(m.recu) + '/s reçu'),
     fait('Temps de calcul', m.tour_ms == null ? '—' : nb(m.tour_ms, 1) + ' ms'),
@@ -539,7 +586,7 @@ function dessinerListes() {
     return liste.filter((l) => (!k || l.jeux.some((x) => x.jeu === k)) && (!mot || textes(l).some((t) => t.toLowerCase().includes(mot))));
   };
   if (page === 'comptes') tComptes(garder(base.comptes, 'q-comptes', 'j-comptes', (c) => [c.nom, c.login, c.email]));
-  if (page === 'persos') tPersos(garder(base.persos, 'q-persos', 'j-persos', (p) => [p.nom, p.compte_nom, p.guilde]));
+  if (page === 'persos') tPersos(garder(duServeur(base.persos), 'q-persos', 'j-persos', (p) => [p.nom, p.compte_nom, p.guilde]));
 }
 
 async function lire(quoi) {
@@ -553,7 +600,11 @@ async function chercher(quoi) {
   try {
     if (quoi === 'etat') etat = await lire('etat');
     if (quoi === 'comptes') base = await lire('comptes');
-    if (quoi === 'connexions') connexions = await lire('connexions');
+    if (quoi === 'connexions') {
+      const s = serveur().id, l = await lire('connexions?' + new URLSearchParams({ serveur: s }));
+      if (s !== serveur().id) return;   // on a changé de serveur pendant la réponse
+      connexions = l;
+    }
     if (quoi === 'cadeaux') {
       const c = await lire('cadeaux'), change = JSON.stringify(c.cadeaux) !== JSON.stringify(cadeaux);
       droit = c.droit;
@@ -561,28 +612,29 @@ async function chercher(quoi) {
       if (change && page === 'fiche' && fiche && !fiche.erreur) dessinerFiche();
     }
     if (quoi === 'mesures') {
-      const demandee = periode, m = await lire('mesures?periode=' + demandee);
-      if (demandee === periode) mesures = m;
+      const demandee = periode, s = serveur().id, m = await lire('mesures?' + new URLSearchParams({ periode: demandee, serveur: s }));
+      if (demandee === periode && s === serveur().id) mesures = m;
     }
   } catch (err) {
     console.error(err);
-    if (quoi === 'etat') { $('signe').className = 'signe non'; $('signe').textContent = 'Le site de suivi ne répond pas'; }
+    if (quoi === 'etat') { $('signe').hidden = false; $('signe').className = 'signe non'; $('signe').textContent = 'Le site de suivi ne répond pas'; }
     return;
   }
   if (etat && (quoi === 'etat' || quoi === 'comptes')) dessinerEtat();
   if (quoi === 'comptes') { dessinerListes(); chercherFiche(); }
   if (quoi === 'connexions') tConnexions(connexions);
-  if (quoi === 'cadeaux' || quoi === 'comptes') tCadeaux(cadeaux);
+  if (quoi === 'cadeaux' || quoi === 'comptes') tCadeaux(duServeur(cadeaux));
   if (quoi === 'mesures') courbes();
 }
 
 function aller() {
   const [voulue, ...suite] = location.hash.slice(1).split('/');
   $('donner').close();
-  page = PAGES.includes(voulue) && (voulue !== 'fiche' || suite.length === 2) ? voulue : 'direct';
+  page = PAGES.includes(voulue) && (voulue !== 'fiche' || suite.length === 3) ? voulue : 'direct';
   cacher();
   if (page === 'fiche') {
     choisi = suite.map(decodeURIComponent);
+    if (etat && etat.serveurs.some((x) => x.id === choisi[0])) choisir(choisi[0], true); else garde('serveur', choix = choisi[0]);
     fiche = null;
     dessinerFiche();
     chercherFiche();
@@ -624,8 +676,12 @@ window.addEventListener('resize', () => { clearTimeout(attente); attente = setTi
 
 periodes();
 aller();
-for (const [quoi, secondes] of [['etat', 5], ['comptes', 30], ['connexions', 30], ['cadeaux', 10], ['mesures', 60]]) {
-  chercher(quoi);
-  setInterval(() => { if (!document.hidden) chercher(quoi); }, secondes * 1000);
+// D'abord les serveurs : le reste dépend de celui qu'on regarde.
+const TOUT = { etat: 5, comptes: 30, connexions: 30, cadeaux: 10, mesures: 60 };
+async function toutChercher() {
+  await chercher('etat');
+  for (const quoi in TOUT) if (quoi !== 'etat') chercher(quoi);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) ['etat', 'comptes', 'connexions', 'cadeaux', 'mesures'].forEach(chercher); });
+toutChercher();
+for (const quoi in TOUT) setInterval(() => { if (!document.hidden) chercher(quoi); }, TOUT[quoi] * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) toutChercher(); });

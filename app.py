@@ -1,6 +1,6 @@
 """Suivi des joueurs de RERO, RERO 2D et Robot Combat : un petit site protégé par mot de passe.
-Il lit le dossier « data » du serveur de jeu. Il n'écrit qu'à un endroit : les demandes de cadeaux, que le serveur vérifie
-et applique lui-même (scripts/net/suivi.gd de Robot Combat). Python seul, aucune dépendance."""
+Il suit tous les serveurs de jeu (serveurs.py), et ne change jamais un personnage lui-même : il dépose des demandes de cadeaux
+sur le serveur choisi, qui les vérifie et les applique. Python seul, aucune dépendance."""
 import hashlib, hmac, ipaddress, json, os, re, secrets, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -8,13 +8,13 @@ from urllib.parse import parse_qs, urlsplit
 from donnees import Donnees
 from historique import Historique
 from jeu import PLUS_MAX, SCEAU_MAX, Jeu
+from serveurs import Ancien, Serveurs
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 MOT_DE_PASSE = os.environ.get('MOT_DE_PASSE', '')
 LONGUEUR = 10                   # longueur minimale du mot de passe
-DEMANDES = os.environ.get('DEMANDES', '/demandes')
 DROIT = 12 * 3600               # après avoir redit le mot de passe, on peut donner pendant 12 heures
-MONTANTS = {'or': 10 ** 9, 'xp': 10 ** 10, 'sp': 10 ** 7}   # les mêmes bornes que suivi.gd
+MONTANTS = {'or': 10 ** 9, 'xp': 10 ** 10, 'sp': 10 ** 7}   # les mêmes bornes que suivi.gd et suivi.rs
 DUREE = 30 * 86400              # on reste connecté 30 jours
 VIEUX = 20                      # secondes sans nouvelles : le serveur est arrêté
 ESSAIS, PAUSE = 5, 300          # 5 erreurs, puis 5 minutes d'attente
@@ -23,48 +23,55 @@ TYPES = {'html': 'text/html; charset=utf-8', 'css': 'text/css; charset=utf-8', '
 IMAGE = re.compile(r'/image/(objets|competences)/([a-z0-9_]+\.png)')
 LIBRES = ('/style.css', '/icone.svg')   # visibles sans mot de passe
 
-donnees = Donnees(os.environ.get('DONNEES', '/donnees'))
+DONNEES = os.environ.get('DONNEES', '/donnees')
+# sans ce dossier, l'ancien serveur est sur une autre machine : on ne suit que les nouveaux
+ancien = Ancien('Serveur actuel', Donnees(DONNEES), os.environ.get('DEMANDES', '/demandes')) if os.path.isdir(DONNEES) else None
+serveurs = Serveurs(ancien, os.environ.get('GENERAL', '').strip(), os.environ.get('CLE_SUIVI', '').strip())
 jeu = Jeu(os.environ.get('JEU', '/jeu'))
 histoire = Historique(os.path.join(os.environ.get('MEMOIRE', '/memoire'), 'suivi.db'))
 _erreurs, _verrou = {}, threading.Lock()
-_taille = [0.0, 0]
 
 
 def etat():
-    """Le moment présent. Si le serveur n'écrit plus depuis 20 secondes, personne n'est en ligne."""
-    e = donnees.etat()
-    maintenant = time.time()
-    if maintenant - _taille[0] > 600:
-        _taille[:] = [maintenant, donnees.taille()]
-    out = {'maintenant': int(maintenant), 'probleme': donnees.probleme(), 'connu': bool(e), 'marche': False, 'vu': 0, 'debut': 0,
-           'connexions': 0, 'joueurs': [], 'mondes': [], 'mesures': {}, 'niveau_max': 100, 'cadeaux': False, 'taille': _taille[1]}
+    """Le moment présent, serveur par serveur."""
+    return {'maintenant': int(time.time()), 'probleme': serveurs.probleme, 'serveurs': [etat_de(s) for s in serveurs.liste()]}
+
+
+def etat_de(s):
+    """Un serveur. S'il ne donne plus de nouvelles depuis 20 secondes, personne n'y est en ligne."""
+    e, maintenant = s.etat(), time.time()
+    out = {'id': s.id, 'nom': s.nom, 'probleme': s.probleme(), 'connu': bool(e), 'marche': False, 'vu': 0, 'debut': 0,
+           'connexions': 0, 'joueurs': [], 'mondes': [], 'mesures': {}, 'niveau_max': 100, 'cadeaux': False, 'taille': s.taille()}
     if not e:
         return out
     out.update(vu=int(e.get('heure') or 0), debut=int(e.get('debut') or 0), niveau_max=int(e.get('niveau_max') or 100),
                cadeaux=bool(e.get('cadeaux')))
     out['marche'] = maintenant - out['vu'] <= VIEUX
     if out['marche']:
-        noms = donnees.comptes()
-        out.update(connexions=e.get('connexions') or 0, mondes=e.get('mondes') or [], mesures=e.get('mesures') or {})
+        noms = serveurs.comptes()
+        out.update(connexions=e.get('connexions') or 0, mondes=e.get('mondes') or [], mesures=e.get('mesures') or {},
+                   probleme=out['probleme'] or str(e.get('alerte') or ''))
         out['joueurs'] = [dict(j, nom=noms.get(str(j.get('compte')), {}).get('nom') or j.get('nom') or 'Sans compte')
                           for j in e.get('joueurs') or [] if isinstance(j, dict)]
     return out
 
 
 def comptes():
-    """Tous les comptes et tous les personnages, avec leur dernière partie et leurs jeux."""
-    ici = etat()
-    en_ligne = {str(j.get('compte')) for j in ici['joueurs']} - {''}
-    au_jeu = {(j['perso'].get('monde'), j['perso'].get('id')) for j in ici['joueurs'] if j.get('perso')}
+    """Tous les comptes, et les personnages de tous les serveurs, avec leur dernière partie et leurs jeux."""
+    ici = [(s['id'], j) for s in etat()['serveurs'] for j in s['joueurs']]
+    en_ligne = {str(j.get('compte')) for _, j in ici} - {''}
+    au_jeu = {(sid, j['perso'].get('monde'), j['perso'].get('id')) for sid, j in ici if j.get('perso')}
     jeux, jeux_persos, derniers = histoire.jeux(), histoire.jeux_persos(), histoire.derniers()
-    fiches = donnees.comptes()
+    fiches = serveurs.comptes()
     persos, par_compte = [], {}
-    for cle, p in donnees.persos().items():
-        joue = jeux_persos.get(cle, [])
-        p = dict(p, en_ligne=cle in au_jeu, jeux=joue, type=jeu.type(p['str'], p['int']), secondes=sum(j['secondes'] for j in joue),
-                 compte_nom=fiches.get(p['compte'], {}).get('nom', ''))
-        persos.append(p)
-        par_compte.setdefault(p['compte'], []).append(p)
+    for s in serveurs.liste():
+        for cle, p in s.persos().items():
+            cle = (s.id, *cle)
+            joue = jeux_persos.get(cle, [])
+            p = dict(p, serveur=s.id, en_ligne=cle in au_jeu, jeux=joue, type=jeu.type(p['str'], p['int']), secondes=sum(j['secondes'] for j in joue),
+                     compte_nom=fiches.get(p['compte'], {}).get('nom', ''))
+            persos.append(p)
+            par_compte.setdefault(p['compte'], []).append(p)
     out = []
     for cid, u in fiches.items():
         siens = par_compte.get(cid, [])
@@ -75,50 +82,43 @@ def comptes():
     return {'comptes': out, 'persos': persos}
 
 
-def fiche(monde, cid):
-    """Un personnage en détail, ou None s'il n'existe pas."""
-    p = next((p for p in comptes()['persos'] if p['monde'] == monde and p['id'] == cid), None)
-    return dict(p, **jeu.fiche(donnees.fiche(p['monde'], p['id']))) if p else None
+def fiche(sid, monde, cid):
+    """Un personnage en détail, ou None s'il n'existe pas, ou si on n'arrive pas à le lire."""
+    p = next((p for p in comptes()['persos'] if (p['serveur'], p['monde'], p['id']) == (sid, monde, cid)), None)
+    s = serveurs.un(sid)
+    tout = s.fiche(p['monde'], p['id']) if p and s else None
+    return None if tout is None else dict(p, **jeu.fiche(tout))
 
 
-def connexions():
-    noms = donnees.comptes()
-    return [dict(c, nom=noms.get(c['compte'], {}).get('nom', 'Compte supprimé')) for c in histoire.connexions()]
+def connexions(sid):
+    noms = serveurs.comptes()
+    return [dict(c, nom=noms.get(c['compte'], {}).get('nom', 'Compte supprimé')) for c in histoire.connexions(sid)]
 
 
 def cadeaux():
-    """Tout ce qui a été donné, le plus récent en premier : la liste du serveur, et les demandes qu'il n'a pas encore prises."""
-    tous = {str(g.get('id')): g for g in donnees.cadeaux()}
-    try:
-        noms = [n for n in os.listdir(DEMANDES) if n.endswith('.json')]
-    except OSError:
-        noms = []
-    for n in noms:
-        try:
-            with open(os.path.join(DEMANDES, n), encoding='utf-8') as f:
-                tous.setdefault(n[:-5], dict(json.load(f), id=n[:-5], etat='attente', donne=0, fin=0))
-        except (OSError, ValueError):
-            pass               # le serveur vient de la prendre
+    """Tout ce qui a été donné, sur tous les serveurs, le plus récent en premier."""
     out = []
-    for g in tous.values():
-        entier = {k: int(g.get(k) or 0) for k in ('quand', 'or', 'xp', 'sp', 'q', 'plus', 'rar', 'donne', 'fin')}
-        objet = str(g.get('objet') or '')
-        out.append(dict(entier, id=g['id'], monde=str(g.get('monde')), perso=str(g.get('perso')), nom=str(g.get('nom')), etat=str(g.get('etat')),
-                        objet=jeu.nom(objet) if objet else '', sceau=jeu.sceau(entier['rar'])))
+    for s in serveurs.liste():
+        for g in s.cadeaux():
+            entier = {k: int(g.get(k) or 0) for k in ('quand', 'or', 'xp', 'sp', 'q', 'plus', 'rar', 'donne', 'fin')}
+            objet = str(g.get('objet') or '')
+            out.append(dict(entier, id=g['id'], serveur=s.id, monde=str(g.get('monde')), perso=str(g.get('perso')), nom=str(g.get('nom')), etat=str(g.get('etat')),
+                            objet=jeu.nom(objet) if objet else '', sceau=jeu.sceau(entier['rar'])))
     return sorted(out, key=lambda g: -g['quand'])
 
 
 def donner(d):
-    """Dépose une demande de cadeau. Rend une phrase si elle ne va pas, sinon ''."""
+    """Dépose une demande de cadeau sur le serveur choisi, et sur lui seul. Rend une phrase si elle ne va pas, sinon ''."""
     def nombre(cle, bas, haut):
         v = d.get(cle) or 0
         if isinstance(v, bool) or not isinstance(v, int) or not bas <= v <= haut:
             raise ValueError
         return v
-    p = donnees.persos().get((str(d.get('monde')), str(d.get('perso'))))
+    s = serveurs.un(str(d.get('serveur')))
+    p = s and s.persos().get((str(d.get('monde')), str(d.get('perso'))))
     if not p:
         return 'Ce personnage n’existe plus.'
-    demande = {'monde': p['monde'], 'perso': p['id'], 'nom': p['nom'], 'quand': int(time.time())}
+    demande = {'id': f'{int(time.time())}-{secrets.token_hex(6)}', 'monde': p['monde'], 'perso': p['id'], 'nom': p['nom'], 'quand': int(time.time())}
     try:
         demande.update({k: nombre(k, 0, haut) for k, haut in MONTANTS.items()})
         if d.get('objet'):
@@ -130,29 +130,22 @@ def donner(d):
         return 'Un des nombres ne va pas : vérifie les quantités.'
     if not demande.get('objet') and not any(demande[k] for k in MONTANTS):
         return 'Choisis au moins une chose à donner.'
-    if not etat()['cadeaux']:
-        return 'Le serveur du jeu doit être mis à jour avant de pouvoir donner.'
-    chemin = os.path.join(DEMANDES, f'{int(time.time())}-{secrets.token_hex(6)}.json')
-    try:
-        with open(chemin + '.tmp', 'w', encoding='utf-8') as f:
-            json.dump(demande, f, ensure_ascii=False)
-        os.replace(chemin + '.tmp', chemin)
-    except OSError as err:
-        print('Cadeau :', repr(err), flush=True)
-        return 'Je n’arrive pas à déposer la demande dans data/suivi/demandes.'
-    print('Cadeau :', json.dumps(demande, ensure_ascii=False), flush=True)
-    return ''
+    if not (s.etat() or {}).get('cadeaux'):
+        return f'{s.nom} : à mettre à jour avant de pouvoir donner.'
+    print('Cadeau :', s.id, json.dumps(demande, ensure_ascii=False), flush=True)
+    return s.donner(demande)
 
 
 def surveiller():
-    """Relit l'état du serveur toutes les 5 secondes, et le garde en mémoire."""
+    """Relit l'état de chaque serveur toutes les 5 secondes, et le garde en mémoire."""
     while True:
-        try:
-            e = donnees.etat()
-            if e and time.time() - float(e.get('heure') or 0) <= VIEUX:
-                histoire.noter(e)
-        except Exception as err:   # un état bizarre ne doit pas arrêter le suivi
-            print('Suivi :', repr(err), flush=True)
+        for s in serveurs.liste():
+            try:
+                e = s.etat()
+                if e and time.time() - float(e.get('heure') or 0) <= VIEUX:
+                    histoire.noter(s.id, e)
+            except Exception as err:   # un état bizarre ne doit pas arrêter le suivi
+                print('Suivi :', s.id, repr(err), flush=True)
         time.sleep(5)
 
 
@@ -215,7 +208,7 @@ class Site(BaseHTTPRequestHandler):
         return len(MOT_DE_PASSE) >= LONGUEUR and bool(cle) and histoire.ouverte(cle, MOT_DE_PASSE)
 
     def _adresse(self):
-        """L'adresse du visiteur : la dernière ajoutée par Apache (les autres peuvent être inventées)."""
+        """L'adresse du visiteur : la dernière ajoutée par le serveur web (les autres peuvent être inventées)."""
         a = self.headers.get('X-Forwarded-For', '').split(',')[-1].strip() or self.client_address[0]
         try:
             ip = ipaddress.ip_address(a)
@@ -243,7 +236,8 @@ class Site(BaseHTTPRequestHandler):
         if self._en_clair():
             return
         url = urlsplit(self.path)
-        p = url.path
+        p, q = url.path, parse_qs(url.query)
+        voulu = lambda cle, sinon='': q.get(cle, [sinon])[0]
         if p in LIBRES:
             return self._fichier(PAGES[p])
         if not self._ouvert():
@@ -261,20 +255,19 @@ class Site(BaseHTTPRequestHandler):
         if p == '/api/comptes':
             return self._json(comptes())
         if p == '/api/connexions':
-            return self._json(connexions())
+            return self._json(connexions(voulu('serveur')))
         if p == '/api/objets':
             return self._json(dict(jeu.catalogue(), montants=MONTANTS))
         if p == '/api/cadeaux':
             return self._json({'cadeaux': cadeaux(), 'droit': histoire.ouverte(self._cle(), MOT_DE_PASSE, 'droits')})
         if p == '/api/perso':
-            q = parse_qs(url.query)
-            f = fiche(q.get('monde', [''])[0], q.get('id', [''])[0])
+            f = fiche(voulu('serveur'), voulu('monde'), voulu('id'))
             return self._json(f) if f else self._json({'erreur': 'inconnu'}, 404)
         image = IMAGE.fullmatch(p)
         if image:
             return self._image(*image.groups())
         if p == '/api/mesures':
-            return self._json(histoire.mesures(parse_qs(url.query).get('periode', ['24h'])[0]))
+            return self._json(histoire.mesures(voulu('serveur'), voulu('periode', '24h')))
         self._repondre(404, 'Rien ici.'.encode())
 
     do_HEAD = do_GET
@@ -347,5 +340,5 @@ class Site(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     threading.Thread(target=surveiller, daemon=True).start()
-    print('Suivi prêt.', donnees.probleme(), flush=True)
+    print('Suivi prêt.', ancien.probleme() if ancien else '', flush=True)
     ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT_INTERNE', '8080'))), Site).serve_forever()

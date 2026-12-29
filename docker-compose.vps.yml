@@ -1,0 +1,33 @@
+# Le suivi sur le VPS du nouveau serveur (telemetry.rare-earth-road.fr), dans /srv/suivi. L'ancien serveur est sur une autre machine.
+# Mise à jour : git pull && docker compose up -d --build
+name: rero-suivi
+
+services:
+  suivi:
+    build: .
+    init: true
+    networks: [jeu]
+    environment:
+      MOT_DE_PASSE: ${MOT_DE_PASSE:-}
+      GENERAL: general:9080
+      CLE_SUIVI: ${CLE_SUIVI:?}
+    volumes:
+      - ./jeu:/jeu:ro                             # les règles et les images des objets (prendre_le_jeu.py)
+      - memoire:/memoire                          # l'historique du site
+    ports:
+      - "127.0.0.1:9087:8080"                     # en local seulement : c'est Caddy qui le montre sur Internet
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 100
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+    restart: unless-stopped
+
+networks:
+  jeu: { external: true, name: rero-serveur_public }
+
+volumes:
+  memoire:
